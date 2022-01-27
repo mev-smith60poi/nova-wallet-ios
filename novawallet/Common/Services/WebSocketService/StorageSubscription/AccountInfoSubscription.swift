@@ -45,17 +45,17 @@ final class AccountInfoSubscription: BaseStorageChildSubscription {
     ) {
         logger.debug("Did account info update")
 
-        decodeAndSaveAccountInfo(remoteItem, chainAssetId: chainAssetId, accountId: accountId)
+        decodeAndSaveAccountInfo(
+            remoteItem,
+            chainAssetId: chainAssetId,
+            accountId: accountId
+        )
 
         if case let .success(optionalChange) = result, optionalChange != nil {
             logger.debug("Did change account info")
 
             if let blockHash = blockHash {
                 transactionSubscription.process(blockHash: blockHash)
-            }
-
-            DispatchQueue.main.async {
-                self.eventCenter.notify(with: WalletBalanceChanged())
             }
         }
     }
@@ -92,15 +92,15 @@ final class AccountInfoSubscription: BaseStorageChildSubscription {
         )
 
         let saveOperation = assetRepository.saveOperation({
-            let accountInfo = try decodingOperation.extractNoCancellableResultData()
+            let account = try decodingOperation.extractNoCancellableResultData()
             let localModel = try fetchOperation.extractNoCancellableResultData()
 
             let remoteModel = AssetBalance(
                 chainAssetId: chainAssetId,
                 accountId: accountId,
-                freeInPlank: accountInfo?.data.free ?? 0,
-                reservedInPlank: accountInfo?.data.reserved ?? 0,
-                frozenInPlank: accountInfo?.data.locked ?? 0
+                freeInPlank: account?.data.free ?? 0,
+                reservedInPlank: account?.data.reserved ?? 0,
+                frozenInPlank: account?.data.locked ?? 0
             )
 
             if localModel != remoteModel, remoteModel.totalInPlank > 0 {
@@ -109,10 +109,10 @@ final class AccountInfoSubscription: BaseStorageChildSubscription {
                 return []
             }
         }, {
-            let accountInfo = try decodingOperation.extractNoCancellableResultData()
+            let account = try decodingOperation.extractNoCancellableResultData()
             let localModel = try fetchOperation.extractNoCancellableResultData()
 
-            let total = accountInfo?.data.total ?? 0
+            let total = account?.data.total ?? 0
 
             if total == 0, localModel != nil {
                 return [identifier]
@@ -123,6 +123,12 @@ final class AccountInfoSubscription: BaseStorageChildSubscription {
 
         saveOperation.addDependency(fetchOperation)
         saveOperation.addDependency(decodingOperation)
+
+        saveOperation.completionBlock = {
+            DispatchQueue.main.async {
+                self.eventCenter.notify(with: WalletBalanceChanged())
+            }
+        }
 
         operationManager.enqueue(
             operations: [codingFactoryOperation, decodingOperation, fetchOperation, saveOperation],
