@@ -5,7 +5,7 @@ struct NftModel: Identifiable, Equatable {
     // swiftlint:disable:next type_name
     typealias Id = String
 
-    let identifier: String
+    let identifier: Id
     let chainId: String
     let ownerId: AccountId
     let collectionId: String?
@@ -47,5 +47,21 @@ struct NftModel: Identifiable, Equatable {
         self.media = media
         self.price = price
         self.createdAt = createdAt
+    }
+
+    init(remoteModel: RemoteNftModel) {
+        identifier = remoteModel.identifier
+        type = remoteModel.type
+        chainId = remoteModel.chainId
+        ownerId = remoteModel.ownerId
+        collectionId = remoteModel.collectionId
+        instanceId = remoteModel.instanceId
+        metadata = remoteModel.metadata
+        totalIssuance = remoteModel.totalIssuance
+        name = remoteModel.name
+        label = remoteModel.label
+        media = remoteModel.media
+        price = remoteModel.price
+        createdAt = nil
     }
 }
