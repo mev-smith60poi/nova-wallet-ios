@@ -2,17 +2,8 @@ import UIKit
 
 final class OperationDetailsTransferView: LocalizableView {
     let senderTableView = StackTableView()
-    let recepientTableView: StackTableView = {
-        let view = StackTableView()
-        view.stackView.layoutMargins = UIEdgeInsets(top: 4.0, left: 0.0, bottom: 4.0, right: 0.0)
-        return view
-    }()
-
-    let transactionTableView: StackTableView = {
-        let view = StackTableView()
-        view.stackView.layoutMargins = UIEdgeInsets(top: 4.0, left: 0.0, bottom: 4.0, right: 0.0)
-        return view
-    }()
+    let recepientTableView = StackTableView()
+    let transactionTableView = StackTableView()
 
     let senderView = StackInfoTableCell()
     let networkView = StackNetworkCell()
@@ -64,18 +55,12 @@ final class OperationDetailsTransferView: LocalizableView {
         senderView.detailsLabel.lineBreakMode = viewModel.sender.lineBreakMode
         senderView.bind(viewModel: viewModel.sender.cellViewModel)
 
-        let feeViewModel = StackCellViewModel(details: viewModel.fee, imageViewModel: nil)
-        networkFeeView.bind(viewModel: feeViewModel)
+        networkFeeView.bind(details: viewModel.fee)
 
         recepientView.detailsLabel.lineBreakMode = viewModel.recepient.lineBreakMode
         recepientView.bind(viewModel: viewModel.recepient.cellViewModel)
 
-        let transactionViewModel = StackCellViewModel(
-            details: viewModel.transactionHash,
-            imageViewModel: nil
-        )
-
-        transactionHashView.bind(viewModel: transactionViewModel)
+        transactionHashView.bind(details: viewModel.transactionHash)
     }
 
     private func setupLocalization() {
