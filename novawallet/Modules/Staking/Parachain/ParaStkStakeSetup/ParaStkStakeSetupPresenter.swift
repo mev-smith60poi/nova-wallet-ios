@@ -26,7 +26,6 @@ final class ParaStkStakeSetupPresenter {
     private(set) var delegator: ParachainStaking.Delegator?
     private(set) var delegationIdentities: [AccountId: AccountIdentity]?
 
-    private lazy var displayAddressFactory = DisplayAddressViewModelFactory()
     private lazy var aprFormatter = NumberFormatter.positivePercentAPR.localizableResource()
 
     let logger: LoggerProtocol
@@ -198,31 +197,10 @@ final class ParaStkStakeSetupPresenter {
 
     private func provideCollatorViewModel() {
         if let collatorDisplayAddress = collatorDisplayAddress {
-            let collatorId = try? collatorDisplayAddress.address.toAccountId()
-            let addressModel = displayAddressFactory.createViewModel(from: collatorDisplayAddress)
-
-            let details: TitleWithSubtitleViewModel?
-
-            if let delegation = delegator?.delegations.first(where: { $0.owner == collatorId }) {
-                let detailsName = R.string.localizable.commonStakedPrefix(
-                    preferredLanguages: selectedLocale.rLanguages
-                )
-
-                let stakedDecimal = Decimal.fromSubstrateAmount(
-                    delegation.amount,
-                    precision: chainAsset.assetDisplayInfo.assetPrecision
-                ) ?? 0
-
-                let stakedAmount = balanceViewModelFactory.amountFromValue(stakedDecimal).value(for: selectedLocale)
-
-                details = TitleWithSubtitleViewModel(title: detailsName, subtitle: stakedAmount)
-            } else {
-                details = nil
-            }
-
-            let collatorViewModel = AccountDetailsSelectionViewModel(
-                displayAddress: addressModel,
-                details: details
+            let collatorViewModel = accountDetailsViewModelFactory.createCollator(
+                from: collatorDisplayAddress,
+                delegator: delegator,
+                locale: selectedLocale
             )
 
             view?.didReceiveCollator(viewModel: collatorViewModel)
@@ -302,6 +280,8 @@ extension ParaStkStakeSetupPresenter: ParaStkStakeSetupPresenterProtocol {
         if let collatorId = try? collatorDisplayAddress?.address.toAccountId() {
             interactor.applyCollator(with: collatorId)
         }
+
+        refreshFee()
     }
 
     func selectCollator() {
@@ -399,10 +379,6 @@ extension ParaStkStakeSetupPresenter: ParaStkStakeSetupInteractorOutputProtocol 
         minTechStake = minStake
 
         provideMinStakeViewModel()
-    }
-
-    func didCompleteSetup() {
-        refreshFee()
     }
 
     func didReceiveCollator(metadata: ParachainStaking.CandidateMetadata?) {
