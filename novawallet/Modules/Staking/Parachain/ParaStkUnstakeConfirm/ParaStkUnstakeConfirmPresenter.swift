@@ -18,9 +18,6 @@ final class ParaStkUnstakeConfirmPresenter {
 
     private(set) var fee: BigUInt?
     private(set) var balance: AssetBalance?
-    private(set) var minTechStake: BigUInt?
-    private(set) var minDelegationAmount: BigUInt?
-    private(set) var maxDelegations: UInt32?
     private(set) var price: PriceData?
     private(set) var delegator: ParachainStaking.Delegator?
     private(set) var delegationsDict: [AccountId: ParachainStaking.Bond]?
