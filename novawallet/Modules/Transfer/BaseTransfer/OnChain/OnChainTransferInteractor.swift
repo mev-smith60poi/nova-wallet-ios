@@ -19,12 +19,15 @@ class OnChainTransferInteractor: RuntimeConstantFetching {
     let operationQueue: OperationQueue
 
     private lazy var callFactory = SubstrateCallFactory()
+    private lazy var assetStorageInfoFactory = AssetStorageInfoOperationFactory()
 
     private var sendingAssetProvider: StreamableProvider<AssetBalance>?
     private var utilityAssetProvider: StreamableProvider<AssetBalance>?
     private var sendingAssetPriceProvider: AnySingleValueProvider<PriceData>?
     private var utilityAssetPriceProvider: AnySingleValueProvider<PriceData>?
-    private var codingFactoryOperation: CancellableCall?
+
+    private var setupCall: CancellableCall?
+
     private var recepientAccountId: AccountId?
 
     private var sendingAssetInfo: AssetStorageInfo?
@@ -71,7 +74,7 @@ class OnChainTransferInteractor: RuntimeConstantFetching {
     }
 
     deinit {
-        cancelCodingFactoryOperation()
+        cancelSetupCall()
 
         clearSendingAssetRemoteRecepientSubscription()
         clearUtilityAssetRemoteRecepientSubscriptions()
@@ -147,49 +150,39 @@ class OnChainTransferInteractor: RuntimeConstantFetching {
         }
     }
 
-    private func extractAssetStorageInfo() {
-        guard codingFactoryOperation == nil else {
-            return
-        }
-
-        let operation = runtimeService.fetchCoderFactoryOperation()
-
-        operation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
-                do {
-                    guard !operation.isCancelled else {
-                        return
-                    }
-
-                    self?.codingFactoryOperation = nil
-
-                    let codingFactory = try operation.extractNoCancellableResultData()
-                    try self?.extractAssetStorageInfo(using: codingFactory)
-
-                    self?.continueSetup()
-                } catch {
-                    self?.presenter?.didReceiveError(CommonError.dataCorruption)
-                }
-            }
-        }
-
-        codingFactoryOperation = operation
-
-        operationQueue.addOperation(operation)
-    }
-
-    private func extractAssetStorageInfo(using codingFactory: RuntimeCoderFactoryProtocol) throws {
-        sendingAssetInfo = try AssetStorageInfo.extract(
+    private func createAssetExtractionWrapper() -> CompoundOperationWrapper<(AssetStorageInfo, AssetStorageInfo?)> {
+        let sendingAssetWrapper = assetStorageInfoFactory.createStorageInfoWrapper(
             from: asset,
-            codingFactory: codingFactory
+            runtimeProvider: runtimeService
         )
 
+        var dependencies = sendingAssetWrapper.allOperations
+
+        let utilityAssetWrapper: CompoundOperationWrapper<AssetStorageInfo>?
+
         if !isUtilityTransfer, let utilityAsset = chain.utilityAssets().first {
-            utilityAssetInfo = try AssetStorageInfo.extract(
+            let wrapper = assetStorageInfoFactory.createStorageInfoWrapper(
                 from: utilityAsset,
-                codingFactory: codingFactory
+                runtimeProvider: runtimeService
             )
+
+            utilityAssetWrapper = wrapper
+
+            dependencies.append(contentsOf: wrapper.allOperations)
+        } else {
+            utilityAssetWrapper = nil
         }
+
+        let mergeOperation = ClosureOperation<(AssetStorageInfo, AssetStorageInfo?)> {
+            let sending = try sendingAssetWrapper.targetOperation.extractNoCancellableResultData()
+            let utility = try utilityAssetWrapper?.targetOperation.extractNoCancellableResultData()
+
+            return (sending, utility)
+        }
+
+        dependencies.forEach { mergeOperation.addDependency($0) }
+
+        return CompoundOperationWrapper(targetOperation: mergeOperation, dependencies: dependencies)
     }
 
     private func continueSetup() {
@@ -313,10 +306,10 @@ class OnChainTransferInteractor: RuntimeConstantFetching {
         }
     }
 
-    private func cancelCodingFactoryOperation() {
-        let cancellingOperation = codingFactoryOperation
-        codingFactoryOperation = nil
-        cancellingOperation?.cancel()
+    private func cancelSetupCall() {
+        let cancellingCall = setupCall
+        setupCall = nil
+        cancellingCall?.cancel()
     }
 
     private func subscribeUtilityRecepientAssetBalance() {
@@ -390,7 +383,8 @@ class OnChainTransferInteractor: RuntimeConstantFetching {
         guard
             let utilityAssetInfo = utilityAssetInfo,
             let recepientAccountId = recepientAccountId,
-            let utilityAssetSubscriptionId = utilityAssetSubscriptionId else {
+            let utilityAssetSubscriptionId = utilityAssetSubscriptionId,
+            let utilityAsset = chain.utilityAssets().first else {
             return
         }
 
@@ -398,7 +392,7 @@ class OnChainTransferInteractor: RuntimeConstantFetching {
             from: utilityAssetSubscriptionId,
             assetStorageInfo: utilityAssetInfo,
             accountId: recepientAccountId,
-            chainAssetId: ChainAssetId(chainId: chain.chainId, assetId: asset.assetId),
+            chainAssetId: ChainAssetId(chainId: chain.chainId, assetId: utilityAsset.assetId),
             completion: nil
         )
 
@@ -413,13 +407,33 @@ class OnChainTransferInteractor: RuntimeConstantFetching {
 
 extension OnChainTransferInteractor {
     func setup() {
-        extractAssetStorageInfo()
+        let wrapper = createAssetExtractionWrapper()
+
+        wrapper.targetOperation.completionBlock = { [weak self] in
+            DispatchQueue.main.async {
+                guard self?.setupCall === wrapper else {
+                    return
+                }
+
+                self?.setupCall = nil
+
+                do {
+                    let (sending, utility) = try wrapper.targetOperation.extractNoCancellableResultData()
+                    self?.sendingAssetInfo = sending
+                    self?.utilityAssetInfo = utility
+                } catch {
+                    self?.presenter?.didReceiveError(error)
+                }
+            }
+        }
+
+        setupCall = wrapper
+
+        operationQueue.addOperations(wrapper.allOperations, waitUntilFinished: false)
     }
 
     func estimateFee(for amount: BigUInt, recepient: AccountAddress?) {
         do {
-            cancelCodingFactoryOperation()
-
             let recepientAccountId: AccountId
 
             if let recepient = recepient {
