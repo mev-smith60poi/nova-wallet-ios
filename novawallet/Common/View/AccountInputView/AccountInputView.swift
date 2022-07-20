@@ -76,6 +76,14 @@ class AccountInputView: BackgroundedContentControl {
         return button
     }()
 
+    var localizablePlaceholder: LocalizableResource<String> = LocalizableResource { locale in
+        R.string.localizable.commonAddress(preferredLanguages: locale.rLanguages)
+    } {
+        didSet {
+            setupPlaceholder()
+        }
+    }
+
     private let stackView: UIStackView = {
         let view = UIStackView()
         view.spacing = 8.0
@@ -175,15 +183,7 @@ class AccountInputView: BackgroundedContentControl {
     }
 
     private func setupLocalization() {
-        let placeholder = R.string.localizable.commonAddress(preferredLanguages: locale.rLanguages)
-
-        textField.attributedPlaceholder = NSAttributedString(
-            string: placeholder,
-            attributes: [
-                .foregroundColor: R.color.colorWhite32()!,
-                .font: UIFont.regularSubheadline
-            ]
-        )
+        setupPlaceholder()
 
         pasteButton.imageWithTitleView?.title = R.string.localizable.commonPaste(
             preferredLanguages: locale.rLanguages
@@ -192,6 +192,18 @@ class AccountInputView: BackgroundedContentControl {
         setupMyselfLocalization()
 
         setNeedsLayout()
+    }
+
+    private func setupPlaceholder() {
+        let placeholder = localizablePlaceholder.value(for: locale)
+
+        textField.attributedPlaceholder = NSAttributedString(
+            string: placeholder,
+            attributes: [
+                .foregroundColor: R.color.colorWhite32()!,
+                .font: UIFont.regularSubheadline
+            ]
+        )
     }
 
     private func setupMyselfLocalization() {
