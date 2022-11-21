@@ -67,7 +67,7 @@ final class TransferOnChainConfirmInteractor: OnChainTransferInteractor {
     }
 }
 
-extension TransferOnChainConfirmInteractor: TransferConfirmOnChainInteractorInputProtocol {
+extension TransferOnChainConfirmInteractor: TransferConfirmOnChainInteractorProtocol {
     func submit(amount: OnChainTransferAmount<BigUInt>, recepient: AccountAddress, lastFee: BigUInt?) {
         do {
             let accountId = try recepient.toAccountId(using: chain.chainFormat)
