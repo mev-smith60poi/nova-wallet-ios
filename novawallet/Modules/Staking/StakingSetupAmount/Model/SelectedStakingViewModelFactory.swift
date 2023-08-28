@@ -1,5 +1,6 @@
 import Foundation
 import SoraFoundation
+import BigInt
 
 protocol SelectedStakingViewModelFactoryProtocol {
     func createRecommended(
@@ -21,10 +22,7 @@ protocol SelectedStakingViewModelFactoryProtocol {
     ) -> PoolStakingTypeViewModel.PoolAccountModel
 }
 
-final class SelectedStakingViewModelFactory {
-    private lazy var countFormatter = NumberFormatter.quantity.localizableResource()
-    private lazy var poolIconFactory = NominationPoolsIconFactory()
-}
+final class SelectedStakingViewModelFactory {}
 
 extension SelectedStakingViewModelFactory: SelectedStakingViewModelFactoryProtocol {
     func createRecommended(
@@ -54,10 +52,10 @@ extension SelectedStakingViewModelFactory: SelectedStakingViewModelFactoryProtoc
 
         if displaysRecommended {
             return .init(
-                title: strings.stakingTypeValidatorsTitle(preferredLanguages: locale.rLanguages),
+                title: strings.stakingTypeDirect(preferredLanguages: locale.rLanguages),
                 subtitle: strings.stakingTypeRecommendedValidatorsSubtitle(preferredLanguages: locale.rLanguages),
                 isRecommended: true,
-                count: countFormatter.value(for: locale).string(from: NSNumber(value: validators.targets.count)) ?? ""
+                count: nil
             )
         } else {
             let validatorsString = strings.stakingCustomHeaderValidatorsTitle(
@@ -67,10 +65,10 @@ extension SelectedStakingViewModelFactory: SelectedStakingViewModelFactoryProtoc
             )
 
             return .init(
-                title: strings.stakingTypeValidatorsTitle(preferredLanguages: locale.rLanguages),
+                title: strings.stakingTypeDirect(preferredLanguages: locale.rLanguages),
                 subtitle: validatorsString,
                 isRecommended: false,
-                count: countFormatter.value(for: locale).string(from: NSNumber(value: validators.targets.count)) ?? ""
+                count: nil
             )
         }
     }
@@ -81,20 +79,14 @@ extension SelectedStakingViewModelFactory: SelectedStakingViewModelFactoryProtoc
         displaysRecommended: Bool,
         locale: Locale
     ) -> PoolStakingTypeViewModel.PoolAccountModel {
-        let iconViewModel = poolIconFactory.createIconViewModel(
-            for: chainAsset,
-            poolId: pool.poolId,
-            bondedAccountId: pool.bondedAccountId
-        )
-
-        let title = pool.title(for: chainAsset.chain.chainFormat) ?? ""
-
+        let poolName = pool.title(for: chainAsset.chain.chainFormat) ?? ""
+        let title = R.string.localizable.stakingPoolStaking(preferredLanguages: locale.rLanguages)
         let subtitle = displaysRecommended ? R.string.localizable.commonRecommended(
             preferredLanguages: locale.rLanguages
-        ) : nil
+        ) : poolName
 
         return PoolStakingTypeViewModel.PoolAccountModel(
-            icon: iconViewModel,
+            icon: nil,
             title: title,
             subtitle: subtitle,
             isRecommended: displaysRecommended
