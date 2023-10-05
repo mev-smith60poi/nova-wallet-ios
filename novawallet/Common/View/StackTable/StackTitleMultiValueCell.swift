@@ -70,4 +70,9 @@ extension StackTitleMultiValueCell {
             bottomValue: viewModel.price
         )
     }
+
+    // TODO: Skeleton
+    func bind(loadableViewModel: LoadableViewModelState<BalanceViewModelProtocol>) {
+        loadableViewModel.value.map(bind)
+    }
 }
