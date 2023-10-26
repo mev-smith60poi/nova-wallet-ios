@@ -40,8 +40,8 @@ struct SwapSetupViewFactory {
         )
 
         presenter.view = view
+        interactor.basePresenter = presenter
         dataValidatingFactory.view = view
-        interactor.presenter = presenter
 
         return view
     }
