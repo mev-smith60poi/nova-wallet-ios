@@ -91,22 +91,6 @@ final class StakingConfirmProxyPresenter: StakingProxyBasePresenter {
     override func getProxyAddress() -> AccountAddress {
         proxyAddress
     }
-
-    override func createValidations() -> [DataValidating] {
-        let args = ConfirmProxyValidationArgs(
-            proxyAddress: getProxyAddress(),
-            chainAsset: chainAsset,
-            proxy: proxy,
-            limitProxyCount: maxProxies,
-            feeFetchClosure: { [weak self] in self?.interactor.estimateFee() },
-            assetBalance: assetBalance,
-            proxyDeposit: proxyDeposit,
-            existensialDeposit: existensialDeposit,
-            fee: fee
-        )
-
-        return validationsFactory.validations(args, locale: selectedLocale)
-    }
 }
 
 extension StakingConfirmProxyPresenter: StakingConfirmProxyPresenterProtocol {
@@ -114,9 +98,12 @@ extension StakingConfirmProxyPresenter: StakingConfirmProxyPresenterProtocol {
         guard let view = view else {
             return
         }
+        guard let address = try? wallet.address(for: chainAsset) else {
+            return
+        }
         wireframe.presentAccountOptions(
             from: view,
-            address: "",
+            address: address,
             chain: chainAsset.chain,
             locale: selectedLocale
         )
@@ -167,23 +154,6 @@ extension StakingConfirmProxyPresenter: StakingConfirmProxyInteractorOutputProto
                 locale: selectedLocale,
                 completionClosure: nil
             )
-        }
-    }
-}
-
-extension StakingConfirmProxyPresenter: StakingRemoveProxyInteractorOutputProtocol {
-    func didReceive(removingError: StakingRemoveProxyError) {
-        switch removingError {
-        case let .handleProxies(error):
-            didReceive(baseError: .handleProxies(error))
-        case let .balance(error):
-            didReceive(baseError: .balance(error))
-        case let .price(error):
-            didReceive(baseError: .price(error))
-        case let .fee(error):
-            didReceive(baseError: .fee(error))
-        case let .submit(error):
-            didReceive(error: .submit(error))
         }
     }
 }
