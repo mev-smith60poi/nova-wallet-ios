@@ -31,7 +31,10 @@ final class Pdc20NftSyncService: BaseNftSyncService {
         )
     }
 
-    override func createRemoteFetchWrapper() -> CompoundOperationWrapper<[RemoteNftModel]> {
+    private func createRemoteFetchWrapper(
+        chain: ChainModel,
+        ownerId: AccountId
+    ) -> CompoundOperationWrapper<[RemoteNftModel]> {
         do {
             let address = try ownerId.toAddress(using: chain.chainFormat)
 
@@ -44,7 +47,7 @@ final class Pdc20NftSyncService: BaseNftSyncService {
             let mapOperation = ClosureOperation<[RemoteNftModel]> {
                 let response = try fetchWrapper.targetOperation.extractNoCancellableResultData()
 
-                return try Pdc20NftModelConverter.convert(response: response, chain: self.chain)
+                return try Pdc20NftModelConverter.convert(response: response, chain: chain)
             }
 
             mapOperation.addDependency(fetchWrapper.targetOperation)
@@ -53,5 +56,9 @@ final class Pdc20NftSyncService: BaseNftSyncService {
         } catch {
             return CompoundOperationWrapper.createWithError(error)
         }
+    }
+
+    override func createRemoteFetchWrapper() -> CompoundOperationWrapper<[RemoteNftModel]> {
+        createRemoteFetchWrapper(chain: chain, ownerId: ownerId)
     }
 }
