@@ -147,7 +147,9 @@
     </entity>
     <entity name="CDRuntimeMetadataItem" representedClassName="CDRuntimeMetadataItem" syncable="YES" codeGenerationType="class">
         <attribute name="identifier" optional="YES" attributeType="String"/>
+        <attribute name="localMigratorVersion" attributeType="Integer 32" defaultValueString="1" usesScalarValueType="YES"/>
         <attribute name="metadata" optional="YES" attributeType="Binary"/>
+        <attribute name="opaque" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
         <attribute name="txVersion" optional="YES" attributeType="Integer 32" defaultValueString="0" usesScalarValueType="YES"/>
         <attribute name="version" optional="YES" attributeType="Integer 32" defaultValueString="0" usesScalarValueType="YES"/>
     </entity>
