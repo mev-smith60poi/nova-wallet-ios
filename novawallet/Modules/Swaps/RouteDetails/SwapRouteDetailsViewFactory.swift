@@ -9,11 +9,6 @@ struct SwapRouteDetailsViewFactory {
     ) -> SwapRouteDetailsViewProtocol? {
         guard let currencyManager = CurrencyManager.shared else { return nil }
 
-        let priceInfoFactory = PriceAssetInfoFactory(currencyManager: currencyManager)
-
-        let interactor = SwapRouteDetailsInteractor()
-        let wireframe = SwapRouteDetailsWireframe()
-
         let prices = (try? state.assetListObservable.state.value.priceResult?.get()) ?? [:]
 
         let viewModelFactory = SwapRouteDetailsViewModelFactory(
@@ -21,8 +16,6 @@ struct SwapRouteDetailsViewFactory {
         )
 
         let presenter = SwapRouteDetailsPresenter(
-            interactor: interactor,
-            wireframe: wireframe,
             quote: quote,
             fee: fee,
             prices: prices,
@@ -36,7 +29,6 @@ struct SwapRouteDetailsViewFactory {
         )
 
         presenter.view = view
-        interactor.presenter = presenter
 
         return view
     }
