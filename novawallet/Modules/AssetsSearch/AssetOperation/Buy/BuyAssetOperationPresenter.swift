@@ -3,7 +3,7 @@ import BigInt
 import Operation_iOS
 import SoraFoundation
 
-final class BuyAssetOperationPresenter: AssetsSearchPresenter, PurchaseFlowManaging {
+final class BuyAssetOperationPresenter: AssetsSearchPresenter, OnRampFlowManaging {
     var buyAssetWireframe: BuyAssetOperationWireframeProtocol? {
         wireframe as? BuyAssetOperationWireframeProtocol
     }
@@ -82,9 +82,9 @@ final class BuyAssetOperationPresenter: AssetsSearchPresenter, PurchaseFlowManag
                     guard let self = self else {
                         return
                     }
-                    self.startPuchaseFlow(
+                    self.startOnRampFlow(
                         from: self.view,
-                        purchaseActions: self.purchaseActions,
+                        actions: self.purchaseActions,
                         wireframe: self.buyAssetWireframe,
                         assetSymbol: chainAsset.asset.symbol,
                         locale: selectedLocale
@@ -99,9 +99,9 @@ final class BuyAssetOperationPresenter: AssetsSearchPresenter, PurchaseFlowManag
 
 extension BuyAssetOperationPresenter: ModalPickerViewControllerDelegate {
     func modalPickerDidSelectModelAtIndex(_ index: Int, context _: AnyObject?) {
-        startPuchaseFlow(
+        startFlow(
             from: view,
-            purchaseAction: purchaseActions[index],
+            action: purchaseActions[index],
             wireframe: buyAssetWireframe,
             locale: selectedLocale
         )
