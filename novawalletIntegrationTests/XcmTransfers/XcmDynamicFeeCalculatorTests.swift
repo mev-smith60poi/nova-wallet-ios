@@ -227,6 +227,7 @@ final class XcmDynamicFeeCalculatorTests: XCTestCase {
         let operationQueue = OperationQueue()
         let feeService = XcmDynamicCrosschainFeeCalculator(
             chainRegistry: chainRegistry,
+            callDerivator: XcmCallDerivator(chainRegistry: chainRegistry),
             operationQueue: operationQueue,
             logger: Logger.shared
         )
