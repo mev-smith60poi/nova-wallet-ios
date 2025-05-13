@@ -148,7 +148,7 @@ private extension DelegatedAccountChainSyncService {
         let filterOperation = ClosureOperation<[ManagedMetaAccountModel]> {
             let allWallets = try metaAccountsOperation.extractNoCancellableResultData()
 
-            guard let filter = filter else {
+            guard let filter else {
                 return allWallets
             }
 
