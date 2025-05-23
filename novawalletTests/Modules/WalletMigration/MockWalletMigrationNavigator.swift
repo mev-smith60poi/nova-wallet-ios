@@ -1,16 +1,9 @@
+//
+//  MockWalletMigrationNavigator.swift
+//  novawalletTests
+//
+//  Created by Ruslan Rezin on 23.05.2025.
+//  Copyright © 2025 Nova Foundation. All rights reserved.
+//
+
 import Foundation
-@testable import novawallet
-
-final class MockWalletMigrationLinkNavigator {
-    private(set) var lastOpenedLink: URL?
-}
-
-extension MockWalletMigrationLinkNavigator: WalletMigrationLinkNavigating {
-    func canOpenURL(_ url: URL) -> Bool {
-        true
-    }
-
-    func open(_ url: URL) {
-        lastOpenedLink = url
-    }
-}
