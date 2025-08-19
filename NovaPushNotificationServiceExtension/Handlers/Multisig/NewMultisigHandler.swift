@@ -4,28 +4,30 @@ import Keystore_iOS
 import Foundation_iOS
 import BigInt
 
-final class NewMultisigHandler: CommonHandler, PushNotificationHandler {
-    let chainId: ChainModel.Id
-    let payload: NewMultisigPayload
-    let operationQueue: OperationQueue
+final class NewMultisigHandler: CommonMultisigHandler, PushNotificationHandler {
+    let payload: MultisigPayloadProtocol
+
     let callStore = CancellableCallStore()
 
     init(
         chainId: ChainModel.Id,
-        payload: NewMultisigPayload,
+        payload: MultisigPayloadProtocol,
         operationQueue: OperationQueue
     ) {
-        self.chainId = chainId
         self.payload = payload
-        self.operationQueue = operationQueue
+
+        super.init(
+            chainId: chainId,
+            operationQueue: operationQueue
+        )
     }
 
     func handle(
         callbackQueue: DispatchQueue?,
         completion: @escaping (PushNotificationHandleResult) -> Void
     ) {
+        let chainsOperation = chainsRepository.fetchAllOperation(with: .init())
         let settingsOperation = settingsRepository.fetchAllOperation(with: .init())
-        let chainOperation = chainsRepository.fetchAllOperation(with: .init())
 
         let contentWrapper: CompoundOperationWrapper<NotificationContentResult> =
             OperationCombiningService.compoundNonOptionalWrapper(
@@ -35,37 +37,33 @@ final class NewMultisigHandler: CommonHandler, PushNotificationHandler {
                     throw PushNotificationsHandlerErrors.undefined
                 }
 
+                let chains = try chainsOperation.extractNoCancellableResultData()
                 let settings = try settingsOperation.extractNoCancellableResultData().first
-                let chains = try chainOperation.extractNoCancellableResultData()
 
-                guard let chain = self.search(chainId: chainId, in: chains) else {
+                let fetchMetaAccountsOperation = self.walletsRepository().fetchAllOperation(with: .init())
+
+                guard let chain = search(chainId: chainId, in: chains) else {
                     throw PushNotificationsHandlerErrors.chainNotFound(chainId: chainId)
                 }
 
-                guard let asset = chain.utilityAsset() else {
-                    throw PushNotificationsHandlerErrors.assetNotFound(assetId: chainId)
-                }
+                let notificationContentWrapper = self.notificationContentWrapper(
+                    wallets: settings?.wallets ?? [],
+                    localChainId: chain.chainId,
+                    metaAccounts: { try fetchMetaAccountsOperation.extractNoCancellableResultData() },
+                    payload: self.payload
+                )
 
-                let fetchMetaAccountsOperation = self.walletsRepository().fetchAllOperation(with: .init())
-                let mapOperaion = ClosureOperation {
-                    let metaAccounts = try fetchMetaAccountsOperation.extractNoCancellableResultData()
+                notificationContentWrapper.addDependency(operations: [fetchMetaAccountsOperation])
 
-                    return self.updatingContent(
-                        wallets: settings?.wallets ?? [],
-                        metaAccounts: metaAccounts,
-                        chainAsset: .init(chain: chain, asset: asset),
-                        priceData: nil,
-                        payload: self.payload
-                    )
-                }
-
-                mapOperaion.addDependency(fetchMetaAccountsOperation)
-
-                return .init(targetOperation: mapOperaion, dependencies: [fetchMetaAccountsOperation])
+                return notificationContentWrapper.insertingHead(operations: [fetchMetaAccountsOperation])
             }
 
-        contentWrapper.addDependency(operations: [settingsOperation, chainOperation])
-        let wrapper = contentWrapper.insertingHead(operations: [settingsOperation, chainOperation])
+        contentWrapper.addDependency(operations: [chainsOperation])
+        contentWrapper.addDependency(operations: [settingsOperation])
+
+        let wrapper = contentWrapper
+            .insertingHead(operations: [chainsOperation])
+            .insertingHead(operations: [settingsOperation])
 
         executeCancellable(
             wrapper: wrapper,
@@ -84,42 +82,72 @@ final class NewMultisigHandler: CommonHandler, PushNotificationHandler {
         }
     }
 
-    private func updatingContent(
+    private func notificationContentWrapper(
         wallets: [Web3Alert.LocalWallet],
-        metaAccounts: [MetaAccountModel],
-        chainAsset _: ChainAsset,
-        priceData _: PriceData?,
-        payload: NewMultisigPayload
-    ) -> NotificationContentResult {
-        let walletName = targetWalletName(
-            for: payload.multisigAddress,
-            chainId: chainId,
-            wallets: wallets,
-            metaAccounts: metaAccounts
-        )
-        let title = R.string.localizable.pushNotificationNewMultisigTitle(
+        localChainId: ChainModel.Id,
+        metaAccounts: @escaping () throws -> [MetaAccountModel],
+        payload: MultisigPayloadProtocol
+    ) -> CompoundOperationWrapper<NotificationContentResult> {
+        let title = R.string.localizable.pushNotificationMultisigNewTitle(
             preferredLanguages: locale.rLanguages
         )
-        let subtitle = R.string.localizable.pushNotificationCommonMultisigSubtitle(
-            walletName ?? "",
-            preferredLanguages: locale.rLanguages
+
+        let walletNameOperation = ClosureOperation {
+            self.targetWalletName(
+                for: payload.multisigAddress,
+                chainId: self.chainId,
+                wallets: wallets,
+                metaAccounts: try metaAccounts()
+            )
+        }
+
+        guard let callData = payload.callData else {
+            let mapOperation = ClosureOperation<NotificationContentResult> { [weak self] in
+                guard let self else { throw BaseOperationError.parentOperationCancelled }
+
+                return .init(
+                    title: title,
+                    subtitle: createSubtitle(with: try walletNameOperation.extractNoCancellableResultData()),
+                    body: ""
+                )
+            }
+
+            mapOperation.addDependency(walletNameOperation)
+
+            return CompoundOperationWrapper(
+                targetOperation: mapOperation,
+                dependencies: [walletNameOperation]
+            )
+        }
+
+        let formattedCallWrapper = callFormattingFactory.createFormattingWrapper(
+            for: callData,
+            chainId: localChainId
         )
-        let body = "test body"
 
-//        let balance = balanceViewModel(
-//            asset: chainAsset.asset,
-//            amount: payload.amount,
-//            priceData: priceData,
-//            workingQueue: operationQueue
-//        )
+        let mapOperation = ClosureOperation<NotificationContentResult> { [weak self] in
+            guard let self else { throw BaseOperationError.parentOperationCancelled }
 
-//        let optPriceString = balance?.price.map { "(\($0))" }
-//        let amountWithPrice = [balance?.amount, optPriceString].compactMap { $0 }.joined(with: .space)
+            let formattedCall = try formattedCallWrapper.targetOperation.extractNoCancellableResultData()
 
-        return .init(
-            title: title,
-            subtitle: subtitle,
-            body: body
+            let newMultisigBodyPart = R.string.localizable.pushNotificationMultisigNewBody(
+                payload.signatoryAddress.mediumTruncated,
+                preferredLanguages: locale.rLanguages
+            )
+
+            return .init(
+                title: title,
+                subtitle: createSubtitle(with: try walletNameOperation.extractNoCancellableResultData()),
+                body: createBody(for: formattedCall, adding: newMultisigBodyPart)
+            )
+        }
+
+        mapOperation.addDependency(walletNameOperation)
+        mapOperation.addDependency(formattedCallWrapper.targetOperation)
+
+        return CompoundOperationWrapper(
+            targetOperation: mapOperation,
+            dependencies: [walletNameOperation] + formattedCallWrapper.allOperations
         )
     }
 }
