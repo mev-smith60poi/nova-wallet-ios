@@ -2,8 +2,6 @@ import Foundation
 import BigInt
 
 extension HydraXYK {
-    struct QuoteParams {}
-
     struct QuoteArgs: Equatable {
         let assetIn: HydraDx.AssetId
         let assetOut: HydraDx.AssetId
