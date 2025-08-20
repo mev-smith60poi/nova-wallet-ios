@@ -1,9 +1,23 @@
-//
-//  FormattedCall+BatchDescription.swift
-//  novawallet
-//
-//  Created by Levan Chikvaidze on 19/08/2025.
-//  Copyright © 2025 Nova Foundation. All rights reserved.
-//
-
 import Foundation
+import Foundation_iOS
+
+extension FormattedCall.Batch.BatchType {
+    var shortDescription: LocalizableResource<String> {
+        .init {
+            switch self {
+            case .batch:
+                R.string.localizable.batchOperationDescription(
+                    preferredLanguages: $0.rLanguages
+                )
+            case .batchAll:
+                R.string.localizable.batchAllOperationDescription(
+                    preferredLanguages: $0.rLanguages
+                )
+            case .forceBatch:
+                R.string.localizable.forceBatchOperationDescription(
+                    preferredLanguages: $0.rLanguages
+                )
+            }
+        }
+    }
+}
