@@ -2,18 +2,9 @@ import UIKit
 import Operation_iOS
 import BigInt
 
-final class EvmGiftClaimInteractor {
-    weak var presenter: GiftClaimInteractorOutputProtocol?
-
+final class EvmGiftClaimInteractor: GiftClaimInteractor {
     let claimDescriptionFactory: EvmClaimableGiftDescriptionFactoryProtocol
     let claimOperationFactory: EvmGiftClaimFactoryProtocol
-    let chainRegistry: ChainRegistryProtocol
-    let walletOperationFactory: GiftClaimWalletOperationFactoryProtocol
-    let logger: LoggerProtocol
-    let operationQueue: OperationQueue
-
-    let giftInfo: ClaimableGiftInfo
-    let totalAmount: BigUInt
 
     var lastFee: EvmFeeModel?
     var transferType: EvmTransferType?
@@ -25,17 +16,50 @@ final class EvmGiftClaimInteractor {
         giftInfo: ClaimableGiftInfo,
         walletOperationFactory: GiftClaimWalletOperationFactoryProtocol,
         logger: LoggerProtocol,
-        operationQueue: OperationQueue,
-        totalAmount: BigUInt
+        totalAmount: BigUInt,
+        operationQueue: OperationQueue
     ) {
         self.claimDescriptionFactory = claimDescriptionFactory
         self.claimOperationFactory = claimOperationFactory
-        self.chainRegistry = chainRegistry
-        self.walletOperationFactory = walletOperationFactory
-        self.logger = logger
-        self.operationQueue = operationQueue
-        self.totalAmount = totalAmount
-        self.giftInfo = giftInfo
+
+        super.init(
+            chainRegistry: chainRegistry,
+            giftInfo: giftInfo,
+            walletOperationFactory: walletOperationFactory,
+            logger: logger,
+            totalAmount: totalAmount,
+            operationQueue: operationQueue
+        )
+    }
+
+    // MARK: - Override
+
+    override func performSetup() {
+        setupTransferType()
+        setupGift()
+    }
+
+    override func claimGift(giftDescription: ClaimableGiftDescription) {
+        guard let lastFee, let transferType else { return }
+
+        let wrapper = claimOperationFactory.createClaimWrapper(
+            giftDescription: giftDescription,
+            evmFee: lastFee,
+            transferType: transferType
+        )
+
+        execute(
+            wrapper: wrapper,
+            inOperationQueue: operationQueue,
+            runningCallbackIn: .main
+        ) { [weak self] result in
+            switch result {
+            case .success:
+                self?.presenter?.didClaimSuccessfully()
+            case let .failure(error):
+                self?.presenter?.didReceive(error)
+            }
+        }
     }
 }
 
@@ -86,38 +110,6 @@ private extension EvmGiftClaimInteractor {
             transferType = .erc20(address)
         } else {
             presenter?.didReceive(AccountAddressConversionError.invalidEthereumAddress)
-        }
-    }
-}
-
-// MARK: - GiftClaimInteractorInputProtocol
-
-extension EvmGiftClaimInteractor: GiftClaimInteractorInputProtocol {
-    func setup() {
-        setupTransferType()
-        setupGift()
-    }
-
-    func claimGift(with giftDescription: ClaimableGiftDescription) {
-        guard let lastFee, let transferType else { return }
-
-        let wrapper = claimOperationFactory.createClaimWrapper(
-            giftDescription: giftDescription,
-            evmFee: lastFee,
-            transferType: transferType
-        )
-
-        execute(
-            wrapper: wrapper,
-            inOperationQueue: operationQueue,
-            runningCallbackIn: .main
-        ) { [weak self] result in
-            switch result {
-            case .success:
-                self?.presenter?.didClaimSuccessfully()
-            case let .failure(error):
-                self?.presenter?.didReceive(error)
-            }
         }
     }
 }
