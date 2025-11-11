@@ -2,7 +2,7 @@ import Foundation
 import BigInt
 import Operation_iOS
 
-protocol ClaimableGiftDescriptionFactoryProtocol {
+protocol SubstrateGiftDescriptionFactoryProtocol {
     func createDescription(
         for claimableGift: ClaimableGiftInfo,
         giftAmountWithFee: BigUInt,
@@ -11,47 +11,41 @@ protocol ClaimableGiftDescriptionFactoryProtocol {
     ) -> BaseOperation<ClaimableGiftDescription>
 }
 
-final class ClaimableGiftDescriptionFactory {
+final class SubstrateGiftDescriptionFactory {
     let transferCommandFactory: SubstrateTransferCommandFactory
     let extrinsicService: ExtrinsicServiceProtocol
-    let feeProxy: ExtrinsicFeeProxyProtocol
-
-    var completions: [GiftTransactionFeeId: (PartialDescription, Completion)] = [:]
-
-    let mutex = NSLock()
+    let callbackQueue: DispatchQueue
+    let helper: ClaimableGiftDescriptionHelper
 
     init(
         transferCommandFactory: SubstrateTransferCommandFactory,
         extrinsicService: ExtrinsicServiceProtocol,
-        feeProxy: ExtrinsicFeeProxyProtocol
+        callbackQueue: DispatchQueue,
+        helper: ClaimableGiftDescriptionHelper = ClaimableGiftDescriptionHelper()
     ) {
         self.transferCommandFactory = transferCommandFactory
         self.extrinsicService = extrinsicService
-        self.feeProxy = feeProxy
-
-        self.feeProxy.delegate = self
+        self.callbackQueue = callbackQueue
+        self.helper = helper
     }
 }
 
 // MARK: - Private
 
-private extension ClaimableGiftDescriptionFactory {
-    func calculateFee(
-        partialDescription: PartialDescription,
-        transactionId: GiftTransactionFeeId,
+private extension SubstrateGiftDescriptionFactory {
+    func createBuilderClosure(
+        using giftData: ClaimableGiftBaseData,
         assetStorageInfo: AssetStorageInfo
-    ) {
-        feeProxy.estimateFee(
-            using: extrinsicService,
-            reuseIdentifier: transactionId.rawValue,
-            payingIn: partialDescription.chainAsset.chainAssetId
-        ) { [weak self] builder in
+    ) -> ExtrinsicBuilderClosure {
+        { [weak self] builder in
             guard let self else { return builder }
+
+            let recipientAccountId = giftData.claimingAccountId ?? giftData.transactionId.recepientAccountId
 
             let (newBuilder, _) = try transferCommandFactory.addingTransferCommand(
                 to: builder,
-                amount: partialDescription.giftAmountWithFee,
-                recipient: partialDescription.claimingAccountId ?? transactionId.recepientAccountId,
+                amount: giftData.onChainAmountWithFee,
+                recipient: recipientAccountId,
                 assetStorageInfo: assetStorageInfo
             )
 
@@ -60,9 +54,9 @@ private extension ClaimableGiftDescriptionFactory {
     }
 }
 
-// MARK: - ClaimableGiftDescriptionFactoryProtocol
+// MARK: - SubstrateGiftDescriptionFactoryProtocol
 
-extension ClaimableGiftDescriptionFactory: ClaimableGiftDescriptionFactoryProtocol {
+extension SubstrateGiftDescriptionFactory: SubstrateGiftDescriptionFactoryProtocol {
     func createDescription(
         for claimableGift: ClaimableGiftInfo,
         giftAmountWithFee: BigUInt,
@@ -70,90 +64,42 @@ extension ClaimableGiftDescriptionFactory: ClaimableGiftDescriptionFactoryProtoc
         assetStorageInfo: @escaping () throws -> AssetStorageInfo
     ) -> BaseOperation<ClaimableGiftDescription> {
         AsyncClosureOperation { [weak self] completion in
-            guard let self else {
-                completion(.failure(BaseOperationError.parentOperationCancelled))
-                return
-            }
-
-            mutex.lock()
-            defer { mutex.unlock() }
+            guard let self else { throw BaseOperationError.parentOperationCancelled }
 
             let chainAsset = claimableGift.chainAsset
 
-            let onChainAmountWithFee: OnChainTransferAmount<BigUInt> = .all(value: giftAmountWithFee)
-
-            let claimingWallet = try claimingWallet()
-            let claimingAccountId = claimingWallet.fetch(
-                for: chainAsset.chain.accountRequest()
-            )?.accountId
-
-            let transactionId = GiftTransactionFeeId(
-                recepientAccountId: try claimingAccountId ?? chainAsset.chain.emptyAccountId(),
-                amount: onChainAmountWithFee
-            )
-            let partialDescription = PartialDescription(
-                seed: claimableGift.seed,
-                accountId: claimableGift.accountId,
-                chainAsset: chainAsset,
-                giftAmountWithFee: onChainAmountWithFee,
-                claimingAccountId: claimingAccountId
+            let baseData = try helper.createBaseData(
+                for: claimableGift,
+                giftAmountWithFee: giftAmountWithFee,
+                claimingWallet: claimingWallet
             )
 
-            completions[transactionId] = (partialDescription, completion)
-
-            calculateFee(
-                partialDescription: partialDescription,
-                transactionId: transactionId,
+            let builderClosure = createBuilderClosure(
+                using: baseData,
                 assetStorageInfo: try assetStorageInfo()
             )
+
+            extrinsicService.estimateFee(
+                builderClosure,
+                payingIn: chainAsset.chainAssetId,
+                runningIn: callbackQueue
+            ) { [weak self] result in
+                guard let self else { return }
+
+                switch result {
+                case let .success(fee):
+                    let description = helper.createFinalDescription(
+                        claimableGift: claimableGift,
+                        onChainAmountWithFee: baseData.onChainAmountWithFee,
+                        feeAmount: fee.amount,
+                        claimingAccountId: baseData.claimingAccountId
+                    )
+
+                    completion(.success(description))
+                case let .failure(error):
+                    completion(.failure(error))
+                }
+            }
         }
-    }
-}
-
-// MARK: - ExtrinsicFeeProxyDelegate
-
-extension ClaimableGiftDescriptionFactory: ExtrinsicFeeProxyDelegate {
-    func didReceiveFee(
-        result: Result<any ExtrinsicFeeProtocol, any Error>,
-        for identifier: TransactionFeeId
-    ) {
-        mutex.lock()
-        defer { mutex.unlock() }
-
-        guard
-            let transactionId = GiftTransactionFeeId(rawValue: identifier),
-            let (partialData, completion) = completions[transactionId]
-        else { return }
-
-        switch result {
-        case let .success(fee):
-            let giftAmount = partialData.giftAmountWithFee.map { $0 - fee.amount }
-
-            let description = ClaimableGiftDescription(
-                seed: partialData.seed,
-                accountId: partialData.accountId,
-                amount: giftAmount,
-                chainAsset: partialData.chainAsset,
-                claimingAccountId: partialData.claimingAccountId
-            )
-
-            completion(.success(description))
-        case let .failure(error):
-            completion(.failure(error))
-        }
-    }
-}
-
-// MARK: - Private types
-
-extension ClaimableGiftDescriptionFactory {
-    typealias Completion = (Result<ClaimableGiftDescription, Error>) -> Void
-
-    struct PartialDescription {
-        let seed: Data
-        let accountId: AccountId
-        let chainAsset: ChainAsset
-        let giftAmountWithFee: OnChainTransferAmount<BigUInt>
-        let claimingAccountId: AccountId?
     }
 }
