@@ -6,8 +6,8 @@ enum ParitySignerScanInteratorError: Error {
     case invalidChain
 }
 
-final class ParitySignerScanInterator {
-    weak var presenter: ParitySignerScanInteractorOutputProtocol?
+final class PolkadotVaultScanInterator {
+    weak var presenter: PolkadotVaultScanInteractorOutputProtocol?
 
     let chainRegistry: ChainRegistryProtocol
 
@@ -16,10 +16,10 @@ final class ParitySignerScanInterator {
     }
 }
 
-extension ParitySignerScanInterator: ParitySignerScanInteractorInputProtocol {
-    func process(addressScan: ParitySignerAddressScan) {
+extension PolkadotVaultScanInterator: PolkadotVaultScanInteractorInputProtocol {
+    func process(accountScan: PolkadotVaultAccountScan) {
         do {
-            let chainId = addressScan.genesisHash.toHex()
+            let chainId = accountScan.genesisHash.toHex()
 
             // make sure that genesis hash is from valid chain
 
